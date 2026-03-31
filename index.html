@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>Ghost — Discord Proxy</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #0d0d0f;
+    --surface: #141416;
+    --surface2: #1c1c1f;
+    --border: #2a2a2e;
+    --accent: #7c6af7;
+    --accent2: #a78bfa;
+    --text: #e8e8ed;
+    --muted: #6b6b75;
+    --green: #34d399;
+    --red: #f87171;
+    --yellow: #fbbf24;
+    --sidebar-w: 260px;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: 'IBM Plex Sans', sans-serif; font-size: 14px; overflow: hidden; }
+
+  /* SETUP */
+  #setup { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; gap: 20px; padding: 24px; }
+  .setup-box { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 32px; width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 20px; }
+  .setup-logo { font-family: 'IBM Plex Mono', monospace; font-size: 22px; font-weight: 600; color: var(--accent2); letter-spacing: -0.5px; }
+  .setup-logo span { color: var(--muted); font-weight: 400; }
+  .setup-desc { color: var(--muted); font-size: 13px; line-height: 1.6; }
+  .field-group { display: flex; flex-direction: column; gap: 6px; }
+  label { font-size: 11px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+  input { background: var(--surface2); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; color: var(--text); font-family: 'IBM Plex Mono', monospace; font-size: 13px; outline: none; transition: border-color 0.15s; width: 100%; }
+  input:focus { border-color: var(--accent); }
+  input::placeholder { color: var(--muted); }
+  .btn { background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 13px 20px; font-family: 'IBM Plex Sans', sans-serif; font-size: 14px; font-weight: 600; cursor: pointer; transition: opacity 0.15s, transform 0.1s; width: 100%; }
+  .btn:hover { opacity: 0.85; }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+  .dot-green { background: var(--green); }
+  .dot-red { background: var(--red); }
+  .dot-yellow { background: var(--yellow); animation: pulse 1.5s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+  /* APP */
+  #app { display: none; height: 100vh; flex-direction: row; }
+
+  /* SIDEBAR */
+  #sidebar { width: var(--sidebar-w); background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; overflow: hidden; }
+  .sidebar-header { padding: 16px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; }
+  .sidebar-title { font-family: 'IBM Plex Mono', monospace; font-size: 14px; font-weight: 600; color: var(--accent2); }
+  .conn-status { font-size: 11px; color: var(--muted); display: flex; align-items: center; }
+
+  .sidebar-tabs { display: flex; border-bottom: 1px solid var(--border); }
+  .sidebar-tab { flex: 1; padding: 10px; text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; transition: color 0.15s, background 0.15s; letter-spacing: 0.3px; }
+  .sidebar-tab:hover { color: var(--text); background: var(--surface2); }
+  .sidebar-tab.active { color: var(--accent2); border-bottom: 2px solid var(--accent); }
+
+  .sidebar-panel { flex: 1; overflow-y: auto; padding: 8px 0; display: none; }
+  .sidebar-panel.active { display: block; }
+  .sidebar-panel::-webkit-scrollbar { width: 4px; }
+  .sidebar-panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* Server/channel list */
+  .server-section { margin-bottom: 4px; }
+  .server-header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; user-select: none; }
+  .server-header:hover { background: var(--surface2); }
+  .server-icon { width: 28px; height: 28px; border-radius: 8px; background: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 700; flex-shrink: 0; overflow: hidden; }
+  .server-icon img { width: 100%; height: 100%; object-fit: cover; }
+  .server-name { font-size: 13px; font-weight: 600; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chevron { color: var(--muted); font-size: 10px; transition: transform 0.15s; }
+  .server-section.open .chevron { transform: rotate(90deg); }
+  .channels-list { display: none; padding: 0 0 4px 0; }
+  .server-section.open .channels-list { display: block; }
+  .channel-item { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 40px; cursor: pointer; color: var(--muted); transition: color 0.1s, background 0.1s; font-size: 13px; }
+  .channel-item:hover { background: var(--surface2); color: var(--text); }
+  .channel-item.active { background: var(--surface2); color: var(--text); }
+  .channel-hash { font-size: 15px; flex-shrink: 0; }
+  .channel-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* DM list */
+  .dm-section-label { font-size: 11px; font-weight: 600; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); padding: 12px 16px 6px; }
+  .dm-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; cursor: pointer; color: var(--muted); transition: color 0.1s, background 0.1s; font-size: 13px; }
+  .dm-item:hover { background: var(--surface2); color: var(--text); }
+  .dm-item.active { background: var(--surface2); color: var(--text); }
+  .dm-avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; overflow: hidden; }
+  .dm-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .dm-username { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+
+  .open-dm-btn { display: flex; align-items: center; gap: 8px; padding: 8px 12px; cursor: pointer; color: var(--accent2); font-size: 13px; font-weight: 500; }
+  .open-dm-btn:hover { background: var(--surface2); }
+
+  /* New DM modal */
+  #dm-modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 100; align-items: center; justify-content: center; padding: 20px; }
+  #dm-modal.show { display: flex; }
+  .modal-box { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 24px; width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 16px; }
+  .modal-title { font-size: 16px; font-weight: 600; }
+  .modal-desc { font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .modal-btns { display: flex; gap: 10px; }
+  .btn-sm { flex: 1; background: var(--accent); color: #fff; border: none; border-radius: 8px; padding: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .btn-sm.ghost { background: transparent; border: 1px solid var(--border); color: var(--text); }
+
+  /* Sidebar footer */
+  .sidebar-footer { padding: 12px 16px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+  .footer-btn { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; color: var(--muted); padding: 8px; font-size: 11px; cursor: pointer; text-align: center; transition: color 0.1s, border-color 0.1s; }
+  .footer-btn:hover { color: var(--text); border-color: var(--muted); }
+
+  /* MAIN CHAT */
+  #main { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  #chat-header { padding: 14px 20px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 10px; flex-shrink: 0; background: var(--surface); }
+  #chat-header .channel-hash { font-size: 18px; color: var(--muted); }
+  #channel-title { font-size: 15px; font-weight: 600; }
+  #channel-server { font-size: 12px; color: var(--muted); margin-left: auto; }
+  #refresh-btn { background: var(--surface2); border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px; color: var(--muted); cursor: pointer; font-size: 12px; transition: color 0.1s; }
+  #refresh-btn:hover { color: var(--text); }
+
+  #messages { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 2px; }
+  #messages::-webkit-scrollbar { width: 4px; }
+  #messages::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .msg-group { display: flex; gap: 12px; padding: 6px 8px; border-radius: 8px; transition: background 0.1s; }
+  .msg-group:hover { background: var(--surface2); }
+  .msg-avatar { width: 36px; height: 36px; border-radius: 50%; flex-shrink: 0; background: var(--accent); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; overflow: hidden; margin-top: 2px; }
+  .msg-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .msg-content { flex: 1; min-width: 0; }
+  .msg-meta { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+  .msg-author { font-size: 14px; font-weight: 600; color: var(--text); }
+  .msg-author.is-bot { color: var(--accent2); }
+  .bot-tag { background: var(--accent); color: #fff; font-size: 9px; font-weight: 700; letter-spacing: 0.5px; padding: 1px 5px; border-radius: 3px; text-transform: uppercase; }
+  .msg-time { font-size: 11px; color: var(--muted); }
+  .msg-text { font-size: 14px; line-height: 1.5; color: var(--text); word-break: break-word; white-space: pre-wrap; }
+
+  .empty-state { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); text-align: center; padding: 40px; }
+  .empty-icon { font-size: 40px; }
+  .empty-title { font-size: 16px; font-weight: 600; color: var(--text); }
+  .empty-sub { font-size: 13px; line-height: 1.6; }
+
+  #input-area { padding: 16px 20px; border-top: 1px solid var(--border); background: var(--surface); flex-shrink: 0; }
+  .input-row { display: flex; gap: 10px; align-items: flex-end; }
+  #msg-input { flex: 1; background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; color: var(--text); font-family: 'IBM Plex Sans', sans-serif; font-size: 14px; outline: none; resize: none; min-height: 46px; max-height: 200px; line-height: 1.5; transition: border-color 0.15s; }
+  #msg-input:focus { border-color: var(--accent); }
+  #msg-input::placeholder { color: var(--muted); }
+  #send-btn { background: var(--accent); border: none; border-radius: 10px; padding: 12px 18px; color: #fff; font-size: 18px; cursor: pointer; transition: opacity 0.15s, transform 0.1s; flex-shrink: 0; height: 46px; display: flex; align-items: center; justify-content: center; }
+  #send-btn:hover { opacity: 0.85; }
+  #send-btn:active { transform: scale(0.95); }
+  #send-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+  .input-hint { font-size: 11px; color: var(--muted); margin-top: 8px; text-align: center; }
+
+  #toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(80px); background: var(--surface2); border: 1px solid var(--border); border-radius: 10px; padding: 12px 20px; font-size: 13px; transition: transform 0.25s ease; z-index: 999; white-space: nowrap; }
+  #toast.show { transform: translateX(-50%) translateY(0); }
+  #toast.error { border-color: var(--red); color: var(--red); }
+  #toast.success { border-color: var(--green); color: var(--green); }
+
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-messages { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 20px; color: var(--muted); }
+
+  @media (max-width: 600px) { :root { --sidebar-w: 200px; } }
+</style>
+</head>
+<body>
+
+<!-- SETUP -->
+<div id="setup">
+  <div class="setup-box">
+    <div class="setup-logo">ghost<span> // discord proxy</span></div>
+    <div class="setup-desc">Enter your Railway bot URL and secret key to connect.</div>
+    <div class="field-group">
+      <label>Railway Bot URL</label>
+      <input type="url" id="bot-url" placeholder="https://your-bot.up.railway.app" />
+    </div>
+    <div class="field-group">
+      <label>Secret Key</label>
+      <input type="password" id="secret-key" placeholder="your secret" />
+    </div>
+    <button class="btn" id="connect-btn" onclick="connect()">Connect</button>
+    <div id="setup-status" style="font-size:12px; color: var(--muted); text-align:center; display:none;"></div>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="app">
+  <div id="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title">ghost</div>
+      <div class="conn-status"><span class="status-dot dot-green"></span>connected</div>
+    </div>
+
+    <div class="sidebar-tabs">
+      <div class="sidebar-tab active" id="tab-servers" onclick="switchTab('servers')">Servers</div>
+      <div class="sidebar-tab" id="tab-dms" onclick="switchTab('dms')">DMs</div>
+    </div>
+
+    <!-- Servers panel -->
+    <div class="sidebar-panel active" id="panel-servers">
+      <div id="servers-list"><div class="loading-messages"><div class="spinner"></div> Loading...</div></div>
+    </div>
+
+    <!-- DMs panel -->
+    <div class="sidebar-panel" id="panel-dms">
+      <div class="dm-section-label">Direct Messages</div>
+      <div id="dms-list"><div class="loading-messages"><div class="spinner"></div> Loading...</div></div>
+      <div class="open-dm-btn" onclick="showDmModal()">＋ New DM</div>
+    </div>
+
+    <div class="sidebar-footer">
+      <div class="footer-btn" onclick="disconnect()">⚙ Settings</div>
+      <div class="footer-btn" onclick="refreshAll()">↻ Refresh</div>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="chat-header">
+      <span id="header-icon" style="font-size:18px; color:var(--muted)">#</span>
+      <span id="channel-title">Select a channel or DM</span>
+      <span id="channel-server"></span>
+      <button id="refresh-btn" onclick="loadMessages()" style="display:none;">↻</button>
+    </div>
+
+    <div id="messages">
+      <div class="empty-state">
+        <div class="empty-icon">👻</div>
+        <div class="empty-title">Ghost Mode Active</div>
+        <div class="empty-sub">Pick a channel from Servers, or open a DM to start messaging anonymously.</div>
+      </div>
+    </div>
+
+    <div id="input-area">
+      <div class="input-row">
+        <textarea id="msg-input" placeholder="Select a channel first..." rows="1" disabled onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+        <button id="send-btn" onclick="sendMessage()" disabled>➤</button>
+      </div>
+      <div class="input-hint">Messages are sent as the bot — completely anonymous</div>
+    </div>
+  </div>
+</div>
+
+<!-- New DM Modal -->
+<div id="dm-modal">
+  <div class="modal-box">
+    <div class="modal-title">Open a DM</div>
+    <div class="modal-desc">Enter the Discord User ID of the person you want to message. You can find this by right-clicking their name in Discord → Copy User ID (with Developer Mode on).</div>
+    <div class="field-group">
+      <label>User ID</label>
+      <input type="text" id="dm-user-id" placeholder="123456789012345678" />
+    </div>
+    <div class="modal-btns">
+      <button class="btn-sm ghost" onclick="hideDmModal()">Cancel</button>
+      <button class="btn-sm" onclick="openDm()">Open DM</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+  let BOT_URL = '';
+  let SECRET = '';
+  let selectedChannelId = null;
+  let selectedChannelName = '';
+  let selectedServerName = '';
+  let autoRefreshTimer = null;
+
+  // ── SETUP ──
+  async function connect() {
+    const url = document.getElementById('bot-url').value.trim().replace(/\/$/, '');
+    const secret = document.getElementById('secret-key').value.trim();
+    if (!url || !secret) return showToast('Please fill in both fields', 'error');
+
+    const btn = document.getElementById('connect-btn');
+    const status = document.getElementById('setup-status');
+    btn.disabled = true;
+    btn.textContent = 'Connecting...';
+    status.style.display = 'block';
+    status.textContent = 'Testing connection...';
+
+    try {
+      const res = await fetch(`${url}/channels`, { headers: { 'x-secret': secret } });
+      if (res.status === 401) throw new Error('Wrong secret key');
+      if (!res.ok) throw new Error(`Server error: ${res.status}`);
+      const data = await res.json();
+      BOT_URL = url;
+      SECRET = secret;
+      sessionStorage.setItem('ghost_url', url);
+      sessionStorage.setItem('ghost_secret', secret);
+      launchApp(data);
+    } catch (err) {
+      status.textContent = '✗ ' + err.message;
+      status.style.color = 'var(--red)';
+      btn.disabled = false;
+      btn.textContent = 'Connect';
+    }
+  }
+
+  async function launchApp(serversData) {
+    document.getElementById('setup').style.display = 'none';
+    document.getElementById('app').style.display = 'flex';
+    renderServers(serversData);
+    loadDms();
+  }
+
+  function disconnect() {
+    sessionStorage.clear();
+    selectedChannelId = null;
+    clearInterval(autoRefreshTimer);
+    document.getElementById('app').style.display = 'none';
+    document.getElementById('setup').style.display = 'flex';
+    document.getElementById('connect-btn').disabled = false;
+    document.getElementById('connect-btn').textContent = 'Connect';
+    document.getElementById('setup-status').style.display = 'none';
+  }
+
+  // ── TABS ──
+  function switchTab(tab) {
+    document.getElementById('tab-servers').classList.toggle('active', tab === 'servers');
+    document.getElementById('tab-dms').classList.toggle('active', tab === 'dms');
+    document.getElementById('panel-servers').classList.toggle('active', tab === 'servers');
+    document.getElementById('panel-dms').classList.toggle('active', tab === 'dms');
+  }
+
+  // ── SERVERS ──
+  function renderServers(servers) {
+    const list = document.getElementById('servers-list');
+    if (!servers.length) {
+      list.innerHTML = '<div class="empty-state" style="padding:20px;"><div class="empty-sub">No servers found.</div></div>';
+      return;
+    }
+    list.innerHTML = servers.map((server, i) => `
+      <div class="server-section ${i === 0 ? 'open' : ''}" id="server-${server.id}">
+        <div class="server-header" onclick="toggleServer('${server.id}')">
+          <div class="server-icon">
+            ${server.icon ? `<img src="${server.icon}" onerror="this.parentElement.textContent='${server.name[0].toUpperCase()}'"/>` : server.name[0].toUpperCase()}
+          </div>
+          <div class="server-name">${escHtml(server.name)}</div>
+          <div class="chevron">▶</div>
+        </div>
+        <div class="channels-list">
+          ${server.channels.map(ch => `
+            <div class="channel-item" id="ch-${ch.id}" onclick="selectChannel('${ch.id}', '${escJs(ch.name)}', '${escJs(server.name)}')">
+              <span class="channel-hash">#</span>
+              <span class="channel-name">${escHtml(ch.name)}</span>
+            </div>
+          `).join('')}
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function toggleServer(id) {
+    document.getElementById(`server-${id}`).classList.toggle('open');
+  }
+
+  // ── DMS ──
+  async function loadDms() {
+    const list = document.getElementById('dms-list');
+    try {
+      const res = await fetch(`${BOT_URL}/dms`, { headers: { 'x-secret': SECRET } });
+      const dms = await res.json();
+      if (!dms.length) {
+        list.innerHTML = '<div style="padding:12px 16px; font-size:12px; color:var(--muted);">No DMs yet. Click + New DM to start one.</div>';
+        return;
+      }
+      list.innerHTML = dms.map(dm => `
+        <div class="dm-item" id="dm-${dm.id}" onclick="selectChannel('${dm.channelId}', '${escJs(dm.username)}', 'Direct Message', true)">
+          <div class="dm-avatar">
+            ${dm.avatar ? `<img src="${dm.avatar}" onerror="this.parentElement.textContent='${dm.username[0].toUpperCase()}'"/>` : dm.username[0].toUpperCase()}
+          </div>
+          <div class="dm-username">${escHtml(dm.username)}</div>
+        </div>
+      `).join('');
+    } catch {
+      list.innerHTML = '<div style="padding:12px 16px; font-size:12px; color:var(--red);">Failed to load DMs</div>';
+    }
+  }
+
+  function showDmModal() { document.getElementById('dm-modal').classList.add('show'); }
+  function hideDmModal() { document.getElementById('dm-modal').classList.remove('show'); document.getElementById('dm-user-id').value = ''; }
+
+  async function openDm() {
+    const userId = document.getElementById('dm-user-id').value.trim();
+    if (!userId) return showToast('Enter a user ID', 'error');
+    try {
+      const res = await fetch(`${BOT_URL}/dms/open`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-secret': SECRET },
+        body: JSON.stringify({ userId })
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      hideDmModal();
+      await loadDms();
+      switchTab('dms');
+      selectChannel(data.id, data.username, 'Direct Message', true);
+      showToast(`DM opened with ${data.username}`, 'success');
+    } catch (err) {
+      showToast(err.message || 'Failed to open DM', 'error');
+    }
+  }
+
+  // ── CHANNEL SELECTION ──
+  function selectChannel(id, name, serverName, isDm = false) {
+    document.querySelectorAll('.channel-item, .dm-item').forEach(el => el.classList.remove('active'));
+    const el = document.getElementById(isDm ? `dm-${id}` : `ch-${id}`);
+    if (el) el.classList.add('active');
+
+    selectedChannelId = id;
+    selectedChannelName = name;
+    selectedServerName = serverName;
+
+    document.getElementById('channel-title').textContent = name;
+    document.getElementById('channel-server').textContent = serverName;
+    document.getElementById('header-icon').textContent = isDm ? '💬' : '#';
+    document.getElementById('refresh-btn').style.display = 'block';
+
+    const input = document.getElementById('msg-input');
+    input.disabled = false;
+    input.placeholder = isDm ? `Message ${name} anonymously...` : `Message #${name} anonymously...`;
+    document.getElementById('send-btn').disabled = false;
+
+    loadMessages();
+    clearInterval(autoRefreshTimer);
+    autoRefreshTimer = setInterval(loadMessages, 8000);
+  }
+
+  // ── MESSAGES ──
+  async function loadMessages() {
+    if (!selectedChannelId) return;
+    const container = document.getElementById('messages');
+    if (container.querySelector('.empty-state') || container.querySelector('.loading-messages')) {
+      container.innerHTML = '<div class="loading-messages"><div class="spinner"></div> Loading messages...</div>';
+    }
+    try {
+      const res = await fetch(`${BOT_URL}/messages/${selectedChannelId}`, { headers: { 'x-secret': SECRET } });
+      const messages = await res.json();
+      if (!messages.length) {
+        container.innerHTML = '<div class="empty-state"><div class="empty-icon">💬</div><div class="empty-title">No messages yet</div><div class="empty-sub">Be the first to send something.</div></div>';
+        return;
+      }
+      const wasAtBottom = container.scrollHeight - container.scrollTop - container.clientHeight < 60;
+      container.innerHTML = messages.map(m => `
+        <div class="msg-group">
+          <div class="msg-avatar">
+            ${m.avatar ? `<img src="${m.avatar}" onerror="this.parentElement.textContent='${m.author[0].toUpperCase()}'"/>` : m.author[0].toUpperCase()}
+          </div>
+          <div class="msg-content">
+            <div class="msg-meta">
+              <span class="msg-author ${m.isBot ? 'is-bot' : ''}">${escHtml(m.author)}</span>
+              ${m.isBot ? '<span class="bot-tag">BOT</span>' : ''}
+              <span class="msg-time">${formatTime(m.timestamp)}</span>
+            </div>
+            <div class="msg-text">${escHtml(m.content)}</div>
+          </div>
+        </div>
+      `).join('');
+      if (wasAtBottom) container.scrollTop = container.scrollHeight;
+    } catch {
+      showToast('Failed to load messages', 'error');
+    }
+  }
+
+  // ── SEND ──
+  async function sendMessage() {
+    if (!selectedChannelId) return;
+    const input = document.getElementById('msg-input');
+    const message = input.value.trim();
+    if (!message) return;
+    const btn = document.getElementById('send-btn');
+    btn.disabled = true; input.disabled = true;
+    try {
+      const res = await fetch(`${BOT_URL}/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-secret': SECRET },
+        body: JSON.stringify({ channelId: selectedChannelId, message })
+      });
+      const data = await res.json();
+      if (data.success) {
+        input.value = '';
+        input.style.height = '';
+        showToast('Sent ✓', 'success');
+        setTimeout(loadMessages, 600);
+      } else {
+        showToast(data.error || 'Failed to send', 'error');
+      }
+    } catch { showToast('Connection error', 'error'); }
+    finally { btn.disabled = false; input.disabled = false; input.focus(); }
+  }
+
+  async function refreshAll() {
+    document.getElementById('servers-list').innerHTML = '<div class="loading-messages"><div class="spinner"></div> Refreshing...</div>';
+    try {
+      const res = await fetch(`${BOT_URL}/channels`, { headers: { 'x-secret': SECRET } });
+      renderServers(await res.json());
+    } catch { showToast('Could not refresh', 'error'); }
+    loadDms();
+  }
+
+  function handleKey(e) { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); } }
+  function autoResize(el) { el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 200) + 'px'; }
+  function formatTime(ts) {
+    const d = new Date(ts), now = new Date(), diff = now - d;
+    if (diff < 60000) return 'just now';
+    if (diff < 3600000) return `${Math.floor(diff/60000)}m ago`;
+    if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'});
+    return d.toLocaleDateString([], {month:'short',day:'numeric'});
+  }
+  function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function escJs(s) { return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
+  function showToast(msg, type='') { const t=document.getElementById('toast'); t.textContent=msg; t.className=type?`show ${type}`:'show'; clearTimeout(t._timer); t._timer=setTimeout(()=>t.className='',2500); }
+
+  window.onload = () => {
+    const u = sessionStorage.getItem('ghost_url'), s = sessionStorage.getItem('ghost_secret');
+    if (u && s) { document.getElementById('bot-url').value=u; document.getElementById('secret-key').value=s; }
+  };
+</script>
+</body>
+</html>
